@@ -326,3 +326,4 @@
 ||bugreport.xiaomi.net^
 ||bugreport.pt.xiaomi.com^
 ||log.pt.xiaomi.com^
+|frontier5-audio-ime-ws-If.doubao.com^
