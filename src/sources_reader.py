@@ -18,17 +18,20 @@ class SourcesReader:
     def __init__(self, adguard_file: str = 'sources/sources_adguard.txt',
                  host_file: str = 'sources/sources_host.txt',
                  adguard_lite_file: str = 'sources/sources_adguard_lite.txt',
-                 host_lite_file: str = 'sources/sources_host_lite.txt'):
+                 host_lite_file: str = 'sources/sources_host_lite.txt',
+                 mrs_file: str = 'sources/sources_mrs.txt'):
         """
         :param adguard_file:      AdGuard 格式规则源文件路径（完整版）
         :param host_file:         Hosts 格式规则源文件路径（完整版）
         :param adguard_lite_file: AdGuard 格式规则源文件路径（精简版）
         :param host_lite_file:    Hosts 格式规则源文件路径（精简版）
+        :param mrs_file:          MRS 黑名单规则源文件路径
         """
         self._adguard_file = Path(adguard_file)
         self._host_file = Path(host_file)
         self._adguard_lite_file = Path(adguard_lite_file)
         self._host_lite_file = Path(host_lite_file)
+        self._mrs_file = Path(mrs_file)
 
     @property
     def adguard_sources_path(self) -> Path:
@@ -49,6 +52,11 @@ class SourcesReader:
     def host_lite_sources_path(self) -> Path:
         """Hosts Lite 规则源文件路径（只读）。"""
         return self._host_lite_file
+
+    @property
+    def mrs_sources_path(self) -> Path:
+        """MRS 黑名单规则源文件路径（只读）。"""
+        return self._mrs_file
 
     def _read_file(self, file_path: Path, label: str) -> list[str]:
         """从单个文件读取 URL 列表。
@@ -88,3 +96,7 @@ class SourcesReader:
     def read_host_lite_sources(self) -> list[str]:
         """读取 Hosts Lite 格式规则源 URL 列表。"""
         return self._read_file(self._host_lite_file, 'Hosts Lite')
+
+    def read_mrs_sources(self) -> list[str]:
+        """读取 MRS 黑名单规则源 URL 列表。"""
+        return self._read_file(self._mrs_file, 'MRS 黑名单')

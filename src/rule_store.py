@@ -18,6 +18,8 @@ class RuleStore:
     R_TYPE_HOSTS_LITE: str = 'hosts_lite'
     R_TYPE_ADGUARD_LITE: str = 'adguard_lite'
     R_TYPE_HOSTS_LITE_DEDUP: str = 'hosts_lite_dedup'
+    # MRS 黑名单中间集合：不落盘为 .txt，而由 MrsConverter 转为 blacklist.mrs
+    R_TYPE_MRS_BLOCK: str = 'mrs_block'
 
     # 需要落盘为 dist/*.txt 的集合（含派生集合）
     OUTPUT_RULE_TYPES = (
@@ -43,6 +45,7 @@ class RuleStore:
             self.R_TYPE_HOSTS_LITE: set(),
             self.R_TYPE_ADGUARD_LITE: set(),
             self.R_TYPE_HOSTS_LITE_DEDUP: set(),
+            self.R_TYPE_MRS_BLOCK: set(),
         }
         # get_collection 的快照缓存：集合动辄上百万条，逐次整体复制代价过高，
         # 改为缓存并在集合变更时按名失效

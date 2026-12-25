@@ -13,6 +13,7 @@ from .rule_processor import RuleProcessor
 from .file_handler import FileHandler
 from .sources_reader import SourcesReader
 from .build_baseline import BuildBaseline
+from .mrs_converter import MrsConverter
 
 logger = logging.getLogger(__name__)
 
@@ -70,6 +71,20 @@ class ReadRemoteRulesStep(PipelineStep):
 
     def execute(self) -> None:
         self._fetcher.read_remote_rules()
+
+
+class ReadMrsRemoteRulesStep(PipelineStep):
+    """读取 sources_mrs.txt 的远程规则源，生成 MRS 黑名单域名模式"""
+
+    def __init__(self, rule_fetcher: RuleFetcher):
+        self._fetcher = rule_fetcher
+
+    @property
+    def name(self) -> str:
+        return "读取 MRS 黑名单远程规则"
+
+    def execute(self) -> None:
+        self._fetcher.read_mrs_remote_rules()
 
 
 class ApplyWhitelistToHostsStep(PipelineStep):
@@ -223,13 +238,31 @@ class WriteRulesStep(PipelineStep):
             self._fh.write_rules_file(rtype, rules, update_time)
 
 
+class WriteMrsRulesStep(PipelineStep):
+    """调用官方 mihomo 生成 blacklist.mrs 与 whitelist.mrs"""
+
+    def __init__(self, mrs_converter: MrsConverter, rule_store: RuleStore):
+        self._converter = mrs_converter
+        self._rule_store = rule_store
+        self.stats: list[dict] = []
+
+    @property
+    def name(self) -> str:
+        return "生成 MRS 二进制规则集"
+
+    def execute(self) -> None:
+        self.stats = self._converter.write_mrs_files(self._rule_store)
+
+
 class UpdateStatsStep(PipelineStep):
     """更新 README 统计"""
 
-    def __init__(self, file_handler: FileHandler, config: Config, rule_store: RuleStore):
+    def __init__(self, file_handler: FileHandler, config: Config, rule_store: RuleStore,
+                 write_mrs_step: WriteMrsRulesStep | None = None):
         self._fh = file_handler
         self._config = config
         self._store = rule_store
+        self._write_mrs_step = write_mrs_step
 
     @property
     def name(self) -> str:
@@ -237,11 +270,10 @@ class UpdateStatsStep(PipelineStep):
 
     def execute(self) -> None:
         all_stats = self._fh.get_file_stats(self._config.path.dist_dir)
-
         # 只统计本次实际产出的文件，避免 dist/ 中的历史残留混入表格。
-        # 白名单与拦截规则在同一张表格中展示。
-        expected_names = {f"{rtype}.txt" for rtype in RuleStore.OUTPUT_RULE_TYPES}
-        all_stats = [s for s in all_stats if s['name'] in expected_names]
+        txt_names = {f"{rtype}.txt" for rtype in RuleStore.OUTPUT_RULE_TYPES}
+        mrs_stats = self._write_mrs_step.stats if self._write_mrs_step else []
+        all_stats = [s for s in all_stats if s['name'] in txt_names] + mrs_stats
 
         self._fh.update_readme(all_stats)
 
@@ -268,7 +300,8 @@ class MainExecutor:
                  rule_store: RuleStore | None = None,
                  rule_fetcher: RuleFetcher | None = None,
                  rule_processor: RuleProcessor | None = None,
-                 build_baseline: BuildBaseline | None = None):
+                 build_baseline: BuildBaseline | None = None,
+                 mrs_converter: MrsConverter | None = None):
         """初始化主执行器，全部支持依赖注入。"""
         self.config = config or Config()
 
@@ -276,12 +309,16 @@ class MainExecutor:
         self.file_handler = file_handler or FileHandler(self.config)
         self.rule_store = rule_store or RuleStore()
         self.build_baseline = build_baseline or BuildBaseline(self.config.path.build_baseline_file)
+        self.mrs_converter = mrs_converter or MrsConverter(
+            dist_dir=self.config.path.dist_dir,
+        )
 
         sources_reader = SourcesReader(
             adguard_file=self.config.path.sources_adguard_file,
             host_file=self.config.path.sources_host_file,
             adguard_lite_file=self.config.path.sources_adguard_lite_file,
             host_lite_file=self.config.path.sources_host_lite_file,
+            mrs_file=self.config.path.sources_mrs_file,
         )
 
         self.rule_fetcher = rule_fetcher or RuleFetcher(
@@ -306,9 +343,11 @@ class MainExecutor:
         步骤顺序在此显式定义，有严格先后依赖的步骤由注释标明。
         如需增加新步骤，只需向列表对应位置插入即可。
         """
+        write_mrs_step = WriteMrsRulesStep(self.mrs_converter, self.rule_store)
         return [
             ReadLocalRulesStep(self.rule_fetcher),
             ReadRemoteRulesStep(self.rule_fetcher),
+            ReadMrsRemoteRulesStep(self.rule_fetcher),
 
             # 白名单剔除必须先于去重：去重结果同样不应包含白名单域名
             ApplyWhitelistToHostsStep(self.rule_processor),
@@ -325,7 +364,8 @@ class MainExecutor:
             QualityGateStep(self.rule_store, self.build_baseline, self.rule_fetcher),
 
             WriteRulesStep(self.file_handler, self.rule_store),
-            UpdateStatsStep(self.file_handler, self.config, self.rule_store),
+            write_mrs_step,
+            UpdateStatsStep(self.file_handler, self.config, self.rule_store, write_mrs_step),
         ]
 
     # ------------------------------------------------------------------

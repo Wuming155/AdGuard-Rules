@@ -21,6 +21,8 @@ class StatsUpdater:
         'hosts_lite.txt': 'Hosts 格式精简版（仅广告过滤）',
         'hosts_lite_dedup.txt': '去重版精简 Hosts，可搭配 adguard_lite.txt 使用',
         'whitelist.txt': '收录的白名单域名，按需导入即可放行',
+        'blacklist.mrs': 'Mihomo MRS 二进制黑名单（sources_mrs.txt + 自定义黑名单，behavior: domain）',
+        'whitelist.mrs': 'Mihomo MRS 二进制白名单（对应 whitelist.txt，behavior: domain）',
     }
 
     def __init__(self, readme_path: str = 'README.md',

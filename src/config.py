@@ -15,6 +15,7 @@ class PathConfig:
     sources_host_file: str = 'sources/sources_host.txt'
     sources_adguard_lite_file: str = 'sources/sources_adguard_lite.txt'
     sources_host_lite_file: str = 'sources/sources_host_lite.txt'
+    sources_mrs_file: str = 'sources/sources_mrs.txt'
     dist_dir: str = 'dist'
     custom_rules_dir: str = 'custom-rules'
     readme_path: str = 'README.md'

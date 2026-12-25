@@ -13,6 +13,7 @@ from .rule_store import RuleStore
 from .rule_resolver import RuleResolver
 from .source_cache import SourceCache
 from .sources_reader import SourcesReader
+from .mrs_converter import extract_blacklist_pattern
 from .config import PathConfig
 
 logger = logging.getLogger(__name__)
@@ -112,6 +113,10 @@ class RuleFetcher:
                                 skipped += 1
                                 continue
 
+                        if not is_whitelist_file:
+                            pattern = extract_blacklist_pattern(stripped)
+                            if pattern:
+                                self._store.add_rule(RuleStore.R_TYPE_MRS_BLOCK, pattern)
                         rtype, rule = self._resolver.resolve(line)
                         if rtype:
                             self._store.add_rule(rtype, rule)
@@ -222,6 +227,33 @@ class RuleFetcher:
 
         return staged, stats
 
+    def _ingest_mrs_lines(self, lines: Iterator[str],
+                          sink: '_CacheWriter | None' = None) -> tuple[dict[str, set[str]], dict[str, int]]:
+        """解析 MRS 黑名单源文本行，暂存到 mrs_block 域名模式集合。"""
+        staged: dict[str, set[str]] = {RuleStore.R_TYPE_MRS_BLOCK: set()}
+        stats = {'added': 0, 'skipped': 0, 'errors': 0, 'replaced': 0}
+        patterns = staged[RuleStore.R_TYPE_MRS_BLOCK]
+
+        for line in lines:
+            if sink is not None:
+                sink.write_line(line)
+            if '�' in line:
+                stats['replaced'] += 1
+
+            try:
+                pattern = extract_blacklist_pattern(line)
+            except Exception:
+                stats['errors'] += 1
+                continue
+
+            if pattern:
+                patterns.add(pattern)
+                stats['added'] += 1
+            elif not self._is_comment(line):
+                stats['skipped'] += 1
+
+        return staged, stats
+
     def _merge_staged(self, staged: dict[str, set[str]]) -> int:
         """把暂存的规则并入规则集合，返回并入的规则条数。"""
         merged = 0
@@ -240,7 +272,8 @@ class RuleFetcher:
         if stats['errors']:
             logger.warning("⚠ %d 行解析异常", stats['errors'])
 
-    def _fallback_to_cache(self, url: str, is_lite: bool, reason: str) -> None:
+    def _fallback_to_cache(self, url: str, is_lite: bool, reason: str,
+                           mrs_mode: bool = False) -> None:
         """拉取失败后的容错处理：优先用最近一次成功缓存，否则跳过并记录原因。"""
         meta = self._cache.entry(url)
         if meta is None:
@@ -248,7 +281,10 @@ class RuleFetcher:
             logger.warning("跳过规则源 %s（%s，且无可用缓存）", url, reason)
             return
 
-        staged, stats = self._ingest_lines(self._cache.read_lines(url), is_lite)
+        if mrs_mode:
+            staged, stats = self._ingest_mrs_lines(self._cache.read_lines(url))
+        else:
+            staged, stats = self._ingest_lines(self._cache.read_lines(url), is_lite)
         merged = self._merge_staged(staged)
         cached_at = meta.get('fetched_at', '未知时间')
         self._record(url, self.STATUS_CACHE, rules=merged, reason=reason, cached_at=cached_at)
@@ -258,11 +294,11 @@ class RuleFetcher:
 
     def _process_single_source(self, session: requests.Session, url: str,
                                 is_host_source: bool, is_lite: bool, index: int,
-                                total: int) -> None:
+                                total: int, mrs_mode: bool = False) -> None:
         """拉取并处理单个远程源；失败时回退缓存或跳过，不中断构建。"""
-        logger.info("[%d/%d] 获取: %s%s", index, total, url,
-                    ' [Lite]' if is_lite else '')
-        timeout = 30 if is_host_source else 10
+        label = ' [MRS]' if mrs_mode else (' [Lite]' if is_lite else '')
+        logger.info("[%d/%d] 获取: %s%s", index, total, url, label)
+        timeout = 30 if (is_host_source or mrs_mode) else 10
         problem = ''
 
         try:
@@ -272,7 +308,14 @@ class RuleFetcher:
                 else:
                     # 边解析边把原始内容写入缓存；只有完整读完才提交
                     with self._cache.writer(url) as sink:
-                        staged, stats = self._ingest_lines(self._stream_lines(response), is_lite, sink)
+                        if mrs_mode:
+                            staged, stats = self._ingest_mrs_lines(
+                                self._stream_lines(response), sink,
+                            )
+                        else:
+                            staged, stats = self._ingest_lines(
+                                self._stream_lines(response), is_lite, sink,
+                            )
                         merged = self._merge_staged(staged)
                         sink.commit(merged)
                     self._record(url, self.STATUS_OK, rules=merged)
@@ -288,7 +331,7 @@ class RuleFetcher:
             problem = f"处理异常: {e}"
 
         logger.error("规则源异常: %s — %s", url, problem)
-        self._fallback_to_cache(url, is_lite, problem)
+        self._fallback_to_cache(url, is_lite, problem, mrs_mode=mrs_mode)
         logger.info("当前规则数量: %s", self._store.get_status_str())
 
     def read_remote_rules(self) -> None:
@@ -322,7 +365,17 @@ class RuleFetcher:
 
         self.source_status.clear()
 
-        # 构建带重试的 Session
+        session = self._create_session()
+        try:
+            for i, (url, is_host_source, is_lite) in enumerate(processed, 1):
+                self._process_single_source(session, url, is_host_source, is_lite, i, total)
+        finally:
+            session.close()
+            self._log_summary()
+
+    @staticmethod
+    def _create_session() -> requests.Session:
+        """构建带重试的 HTTP Session。"""
         session = requests.Session()
         retries = Retry(
             total=2,
@@ -333,10 +386,28 @@ class RuleFetcher:
         adapter = HTTPAdapter(max_retries=retries)
         session.mount('https://', adapter)
         session.mount('http://', adapter)
+        return session
 
+    def read_mrs_remote_rules(self) -> None:
+        """读取 sources_mrs.txt 中的远程源，解析为 MRS 黑名单域名模式集合。
+
+        不清空 source_status：在 read_remote_rules 之后调用时可保留完整源的降级状态。
+        """
+        logger.info("读取 MRS 黑名单远程订阅源...")
+        urls = self._sources_reader.read_mrs_sources()
+        total = len(urls)
+        if total == 0:
+            logger.warning("sources_mrs.txt 未配置远程订阅源")
+            return
+
+        logger.info("共有 %d 个 MRS 黑名单远程规则源", total)
+        session = self._create_session()
         try:
-            for i, (url, is_host_source, is_lite) in enumerate(processed, 1):
-                self._process_single_source(session, url, is_host_source, is_lite, i, total)
+            for i, url in enumerate(urls, 1):
+                self._process_single_source(
+                    session, url, is_host_source=False, is_lite=False,
+                    index=i, total=total, mrs_mode=True,
+                )
         finally:
             session.close()
             self._log_summary()

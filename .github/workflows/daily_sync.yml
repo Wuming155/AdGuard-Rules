@@ -92,12 +92,12 @@ jobs:
 
           # 固定 tag：附件每天被同名覆盖，Release 体积恒定，下载地址永久有效
           if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" dist/*.txt --clobber
+            gh release upload "$TAG" dist/*.txt dist/*.mrs --clobber
           else
             gh release create "$TAG" \
               --title "AdGuard 过滤规则" \
-              --notes "每日自动更新的规则文件，附件始终为最新一次生成结果（同名附件会被覆盖）。" \
-              dist/*.txt
+              --notes "每日自动更新的规则文件（含 Mihomo .mrs 二进制规则集），附件始终为最新一次生成结果（同名附件会被覆盖）。" \
+              dist/*.txt dist/*.mrs
           fi
           gh release edit "$TAG" --latest
 
