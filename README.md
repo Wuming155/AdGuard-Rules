@@ -8,7 +8,7 @@ AdGuard 广告过滤规则合集，每日自动更新。
 
 | 规则文件 | 说明 | 规则数量 | 下载链接 |
 | :--- | :--- | :--- | :--- |
-| adguard_rules.txt | AdGuard DNS 格式完整规则集，适用于 AGHForRoot / AdGuard Home | 3754847 | [点击下载](https://github.com/Wuming155/AdGuard-Rules/releases/latest/download/adguard_rules.txt) |
+| adguard_rules.txt | AdGuard DNS 格式完整规则集，适用于 AGHForRoot / AdGuard Home | 3752932 | [点击下载](https://github.com/Wuming155/AdGuard-Rules/releases/latest/download/adguard_rules.txt) |
 | hosts_rules.txt | Hosts 格式，适用于 bindhosts 等 Magisk 模块 | 265428 | [点击下载](https://github.com/Wuming155/AdGuard-Rules/releases/latest/download/hosts_rules.txt) |
 | hosts_rules_dedup.txt | 去重版，去掉 AdGuard 已覆盖域名，可搭配 adguard_rules.txt 使用 | 9923 | [点击下载](https://github.com/Wuming155/AdGuard-Rules/releases/latest/download/hosts_rules_dedup.txt) |
 | adguard_lite.txt | AdGuard 格式精简版（仅广告过滤） | 250456 | [点击下载](https://github.com/Wuming155/AdGuard-Rules/releases/latest/download/adguard_lite.txt) |
@@ -18,4 +18,4 @@ AdGuard 广告过滤规则合集，每日自动更新。
 | blacklist.mrs | Mihomo MRS 二进制黑名单（sources_mrs.txt + 自定义黑名单，behavior: domain） | 259707 | [点击下载](https://github.com/Wuming155/AdGuard-Rules/releases/latest/download/blacklist.mrs) |
 | whitelist.mrs | Mihomo MRS 二进制白名单（对应 whitelist.txt，behavior: domain） | 128 | [点击下载](https://github.com/Wuming155/AdGuard-Rules/releases/latest/download/whitelist.mrs) |
 
-⏰ 最后更新: 2027-01-01 15:50:37
+⏰ 最后更新: 2027-01-01 22:00:59
