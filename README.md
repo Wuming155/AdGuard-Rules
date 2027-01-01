@@ -18,4 +18,4 @@ AdGuard 广告过滤规则合集，每日自动更新。
 | blacklist.mrs | Mihomo MRS 二进制黑名单（sources_mrs.txt + 自定义黑名单，behavior: domain） | 259707 | [点击下载](https://github.com/Wuming155/AdGuard-Rules/releases/latest/download/blacklist.mrs) |
 | whitelist.mrs | Mihomo MRS 二进制白名单（对应 whitelist.txt，behavior: domain） | 128 | [点击下载](https://github.com/Wuming155/AdGuard-Rules/releases/latest/download/whitelist.mrs) |
 
-⏰ 最后更新: 2027-01-01 22:00:59
+⏰ 最后更新: 2027-01-01 22:04:47
